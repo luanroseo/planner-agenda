@@ -152,6 +152,11 @@ export async function loadPlannerFromSupabase(
   isMaster: boolean,
   authUserId: string | null,
 ): Promise<PlannerState> {
+  const sb0 = getSupabase();
+  const { data: sess0 } = await sb0.auth.getSession();
+  if (!sess0.session?.user) {
+    throw new Error("Sessão não disponível. Saia e entre de novo.");
+  }
   await ensureInitialSeedOnce(isMaster);
   const domain = await fetchDomainFromSupabase();
   let currentMemberId = loadSessionMemberId();

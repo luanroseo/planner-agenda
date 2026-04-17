@@ -13,6 +13,8 @@ import { getSupabase, isSupabaseConfigured } from "../lib/supabase-client";
 
 type AuthContextValue = {
   sessionReady: boolean;
+  /** True após tentar carregar `profiles` para o usuário atual (modo remoto). */
+  profileResolved: boolean;
   /** Sessão Supabase carregada e perfil resolvido (ou modo local). */
   plannerGateReady: boolean;
   session: Session | null;
@@ -66,6 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setProfile(null);
       return;
     }
+    setAuthError(null);
     try {
       const p = await loadProfile(uid);
       setProfile(p);
@@ -120,8 +123,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!cancelled) setProfile(p);
       })
       .catch((e) => {
-        if (!cancelled)
+        if (!cancelled) {
           setAuthError(e instanceof Error ? e.message : String(e));
+          setProfile(null);
+        }
       })
       .finally(() => {
         if (!cancelled) setProfileResolved(true);
@@ -164,12 +169,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const isMaster = profile?.role === "master";
 
+  /** Com Supabase, só libera o planner quando existir linha em `profiles` (evita “equipe” com master falso). */
   const plannerGateReady =
-    !useRemote || !session || (session && profileResolved);
+    !useRemote ||
+    !session ||
+    (session && profileResolved && profile !== null);
 
   const value = useMemo(
     () => ({
       sessionReady,
+      profileResolved,
       plannerGateReady,
       session,
       user: session?.user ?? null,
@@ -184,6 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       sessionReady,
+      profileResolved,
       plannerGateReady,
       session,
       profile,

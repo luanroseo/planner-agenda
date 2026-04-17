@@ -20,6 +20,7 @@ import {
 } from "./lib/planner";
 import { useAuth } from "./auth/AuthContext";
 import { isSupabaseConfigured } from "./lib/supabase-client";
+import { toErrorMessage } from "./lib/error-message";
 import {
   loadPlannerFromSupabase,
   remoteDeleteAssignment,
@@ -105,9 +106,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (e) {
         if (!cancelled) {
-          setSyncError(
-            e instanceof Error ? e.message : "Falha ao carregar do Supabase",
-          );
+          setSyncError(toErrorMessage(e) || "Falha ao carregar do Supabase");
           setState(loadState());
         }
       } finally {
@@ -132,7 +131,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
         setSyncError(null);
       } catch (e) {
         setSyncError(
-          e instanceof Error ? e.message : "Falha ao atualizar do Supabase",
+          toErrorMessage(e) || "Falha ao atualizar do Supabase",
         );
       }
     } else {
@@ -169,7 +168,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       });
       if (useRemote) {
         void remoteInsertTeam(team).catch((e) =>
-          setSyncError(e instanceof Error ? e.message : String(e)),
+          setSyncError(toErrorMessage(e)),
         );
       }
     },
@@ -186,7 +185,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       }));
       if (useRemote) {
         void remoteUpdateTeam(id, patch).catch((e) =>
-          setSyncError(e instanceof Error ? e.message : String(e)),
+          setSyncError(toErrorMessage(e)),
         );
       }
     },
@@ -222,7 +221,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       });
       if (useRemote) {
         void remoteDeleteTeam(id).catch((e) =>
-          setSyncError(e instanceof Error ? e.message : String(e)),
+          setSyncError(toErrorMessage(e)),
         );
       }
     },
@@ -251,7 +250,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       });
       if (useRemote) {
         void remoteInsertMember(member).catch((e) =>
-          setSyncError(e instanceof Error ? e.message : String(e)),
+          setSyncError(toErrorMessage(e)),
         );
       }
     },
@@ -268,7 +267,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       }));
       if (useRemote) {
         void remoteUpdateMember(memberId, patch).catch((e) =>
-          setSyncError(e instanceof Error ? e.message : String(e)),
+          setSyncError(toErrorMessage(e)),
         );
       }
     },
@@ -296,7 +295,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       });
       if (useRemote) {
         void remoteDeleteMember(memberId).catch((e) =>
-          setSyncError(e instanceof Error ? e.message : String(e)),
+          setSyncError(toErrorMessage(e)),
         );
       }
     },
@@ -318,7 +317,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       });
       if (useRemote) {
         void remoteInsertAssignment(full).catch((e) =>
-          setSyncError(e instanceof Error ? e.message : String(e)),
+          setSyncError(toErrorMessage(e)),
         );
       }
     },
@@ -335,7 +334,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       }));
       if (useRemote) {
         void remoteUpdateAssignment(id, patch).catch((e) =>
-          setSyncError(e instanceof Error ? e.message : String(e)),
+          setSyncError(toErrorMessage(e)),
         );
       }
     },
@@ -351,7 +350,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       }));
       if (useRemote) {
         void remoteDeleteAssignment(id).catch((e) =>
-          setSyncError(e instanceof Error ? e.message : String(e)),
+          setSyncError(toErrorMessage(e)),
         );
       }
     },
@@ -373,7 +372,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
         persistSessionOnly(next);
         if (useRemote) {
           void remoteUpdateAssignment(id, { active: nextActive }).catch((e) =>
-            setSyncError(e instanceof Error ? e.message : String(e)),
+            setSyncError(toErrorMessage(e)),
           );
         }
         return next;
@@ -402,7 +401,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       });
       if (useRemote) {
         void remoteInsertCompletion(completion).catch((e) =>
-          setSyncError(e instanceof Error ? e.message : String(e)),
+          setSyncError(toErrorMessage(e)),
         );
       }
     },

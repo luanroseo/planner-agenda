@@ -130,7 +130,10 @@ drop policy if exists "completions_master_all" on public.completions;
 drop policy if exists "completions_member_select" on public.completions;
 drop policy if exists "completions_member_insert" on public.completions;
 drop policy if exists "planner_meta_select" on public.planner_meta;
+drop policy if exists "planner_meta_insert_bootstrap" on public.planner_meta;
 drop policy if exists "planner_meta_master_write" on public.planner_meta;
+drop policy if exists "planner_meta_master_update" on public.planner_meta;
+drop policy if exists "planner_meta_master_delete" on public.planner_meta;
 
 -- profiles
 create policy "profiles_select" on public.profiles for select to authenticated
@@ -218,6 +221,13 @@ create policy "completions_member_insert" on public.completions for insert to au
 -- planner_meta
 create policy "planner_meta_select" on public.planner_meta for select to authenticated
   using (true);
+
+create policy "planner_meta_insert_bootstrap" on public.planner_meta for insert to authenticated
+  with check (
+    id = 1
+    and exists (select 1 from public.teams limit 1)
+    and not exists (select 1 from public.planner_meta pm where pm.id = 1)
+  );
 
 create policy "planner_meta_master_write" on public.planner_meta for insert to authenticated
   with check (public.is_master ());
