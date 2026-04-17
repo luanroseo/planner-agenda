@@ -110,20 +110,41 @@ export async function fetchDomainFromSupabase(): Promise<DomainState> {
   };
 }
 
-async function seedIfEmpty(): Promise<void> {
+/**
+ * Seed de exemplo só na primeira vez (banco realmente vazio).
+ * Depois grava uma linha em planner_meta para nunca reaplicar ao apagar tudo ou dar F5.
+ */
+async function ensureInitialSeedOnce(): Promise<void> {
   const sb = getSupabase();
-  const { count, error } = await sb
+  const { data: meta, error: metaErr } = await sb
+    .from("planner_meta")
+    .select("id")
+    .eq("id", 1)
+    .maybeSingle();
+  if (metaErr) throw metaErr;
+  if (meta) return;
+
+  const { data: anyTeam, error: teamErr } = await sb
     .from("teams")
-    .select("*", { count: "exact", head: true });
-  if (error) throw error;
-  if ((count ?? 0) !== 0) return;
+    .select("id")
+    .limit(1)
+    .maybeSingle();
+  if (teamErr) throw teamErr;
+
+  if (anyTeam) {
+    const { error: insErr } = await sb.from("planner_meta").insert({ id: 1 });
+    if (insErr) throw insErr;
+    return;
+  }
 
   const seed = buildSeedState();
   await pushSeedToSupabase(seed);
+  const { error: insMetaErr } = await sb.from("planner_meta").insert({ id: 1 });
+  if (insMetaErr) throw insMetaErr;
 }
 
 export async function loadPlannerFromSupabase(): Promise<PlannerState> {
-  await seedIfEmpty();
+  await ensureInitialSeedOnce();
   const domain = await fetchDomainFromSupabase();
   let currentMemberId = loadSessionMemberId();
   if (

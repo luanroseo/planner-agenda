@@ -44,6 +44,14 @@ create index if not exists idx_assignments_team on public.assignments (team_id);
 create index if not exists idx_completions_assignment on public.completions (assignment_id);
 create index if not exists idx_completions_member on public.completions (member_id);
 
+-- Impede reaplicar o seed de exemplo a cada F5 quando o usuário apaga tudo.
+create table if not exists public.planner_meta (
+  id smallint primary key default 1 constraint planner_meta_singleton check (id = 1),
+  created_at timestamptz not null default now()
+);
+
+alter table public.planner_meta enable row level security;
+
 alter table public.teams enable row level security;
 alter table public.members enable row level security;
 alter table public.assignments enable row level security;
@@ -55,3 +63,4 @@ create policy "anon_all_teams" on public.teams for all to anon using (true) with
 create policy "anon_all_members" on public.members for all to anon using (true) with check (true);
 create policy "anon_all_assignments" on public.assignments for all to anon using (true) with check (true);
 create policy "anon_all_completions" on public.completions for all to anon using (true) with check (true);
+create policy "anon_all_planner_meta" on public.planner_meta for all to anon using (true) with check (true);
