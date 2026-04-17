@@ -1,5 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
 import { usePlanner } from "../PlannerContext";
+import { isSupabaseConfigured } from "../lib/supabase-client";
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   [
@@ -20,6 +22,12 @@ export function Layout() {
     clearSyncError,
     refresh,
   } = usePlanner();
+  const { isMaster, user, profile, signOut } = useAuth();
+  const remoteConfigured = isSupabaseConfigured();
+  const selectableMembers =
+    !remoteConfigured || isMaster
+      ? state.members
+      : state.members.filter((m) => m.userId === user?.id);
 
   return (
     <div className="min-h-screen text-teal-50">
@@ -51,6 +59,12 @@ export function Layout() {
               <p className="text-xs text-teal-200/70">
                 Agenda, tarefas e alertas para o gestor
               </p>
+              {remoteConfigured && profile && (
+                <p className="mt-0.5 text-[11px] text-teal-300/70">
+                  {profile.display_name}
+                  {isMaster ? " · master" : " · equipe"}
+                </p>
+              )}
             </div>
           </div>
 
@@ -70,8 +84,17 @@ export function Layout() {
                 Sincronizar
               </button>
             )}
+            {remoteConfigured && (
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                className="rounded-lg border border-white/20 px-2 py-1 text-xs text-teal-100 hover:bg-white/10"
+              >
+                Sair
+              </button>
+            )}
             <label className="flex items-center gap-2 text-xs text-teal-200/90">
-              <span className="hidden sm:inline">Sessão:</span>
+              <span className="hidden sm:inline">Atuar como:</span>
               <select
                 className="max-w-[220px] rounded-lg border border-white/15 bg-black/30 px-2 py-1.5 text-sm text-white outline-none focus:ring-2 focus:ring-teal-500"
                 value={currentMember?.id ?? ""}
@@ -80,7 +103,7 @@ export function Layout() {
                 }
               >
                 <option value="">Selecione…</option>
-                {state.members.map((m) => {
+                {selectableMembers.map((m) => {
                   const team = state.teams.find((t) => t.id === m.teamId);
                   return (
                     <option key={m.id} value={m.id}>
@@ -101,12 +124,16 @@ export function Layout() {
           <NavLink to="/agenda" className={linkClass}>
             Agenda hoje
           </NavLink>
-          <NavLink to="/atribuicoes" className={linkClass}>
-            Atribuições
-          </NavLink>
-          <NavLink to="/equipes" className={linkClass}>
-            Equipes
-          </NavLink>
+          {(!remoteConfigured || isMaster) && (
+            <>
+              <NavLink to="/atribuicoes" className={linkClass}>
+                Atribuições
+              </NavLink>
+              <NavLink to="/equipes" className={linkClass}>
+                Equipes
+              </NavLink>
+            </>
+          )}
         </nav>
       </header>
 
@@ -116,8 +143,8 @@ export function Layout() {
 
       <footer className="border-t border-white/10 py-6 text-center text-xs text-teal-300/50">
         {useRemote
-          ? "Dados no Supabase — a sessão (perfil selecionado) fica só neste navegador."
-          : "Dados salvos neste navegador. Configure VITE_SUPABASE_* para usar o banco na nuvem."}
+          ? "Login obrigatório — dados no Supabase. Master cadastra equipes e atribuições; demais usuários precisam estar vinculados a um membro."
+          : "Modo local: dados neste navegador. Configure VITE_SUPABASE_* para login e nuvem."}
       </footer>
     </div>
   );

@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { useAuth } from "../auth/AuthContext";
 import { usePlanner } from "../PlannerContext";
+import { isSupabaseConfigured } from "../lib/supabase-client";
 import type { Assignment, Recurrence } from "../lib/types";
 import { minutesToTime } from "../lib/dates";
 
@@ -26,6 +28,9 @@ export function Assignments() {
     toggleAssignmentActive,
     currentMember,
   } = usePlanner();
+  const useRemote = isSupabaseConfigured();
+  const { isMaster } = useAuth();
+  const canManageOrg = !useRemote || isMaster;
 
   const [editingAssignmentId, setEditingAssignmentId] = useState<
     string | null
@@ -48,10 +53,9 @@ export function Assignments() {
 
   const membersOfTeam = state.members.filter((m) => m.teamId === teamId);
 
-  const isManager = currentMember?.role === "manager";
-  const canUseForm = Boolean(isManager && teamId);
+  const canUseForm = Boolean(canManageOrg && teamId);
   const canSubmit =
-    isManager &&
+    canManageOrg &&
     teamId &&
     title.trim().length > 0 &&
     assigneeIds.length > 0;
@@ -119,10 +123,10 @@ export function Assignments() {
         </p>
       </div>
 
-      {!isManager && (
+      {!canManageOrg && (
         <p className="rounded-xl border border-amber-400/30 bg-amber-950/30 px-4 py-3 text-sm text-amber-100/90">
-          Como membro, você só visualiza as atribuições. Peça a um gestor para
-          cadastrar novas.
+          Somente o master da organização cadastra e edita atribuições. Você
+          visualiza as da sua equipe.
         </p>
       )}
 
@@ -183,7 +187,7 @@ export function Assignments() {
                 setTeamId(e.target.value);
                 setAssigneeIds([]);
               }}
-              disabled={!isManager}
+              disabled={!canManageOrg}
             >
               <option value="">Selecione…</option>
               {state.teams.map((t) => (
@@ -353,10 +357,12 @@ export function Assignments() {
           )}
           {state.assignments.map((a) => {
             const team = state.teams.find((t) => t.id === a.teamId);
-            const hideFromMember =
-              currentMember?.role === "member" &&
-              currentMember.teamId !== a.teamId;
-            if (hideFromMember) return null;
+            const hideFromPeer =
+              useRemote &&
+              !canManageOrg &&
+              currentMember &&
+              a.teamId !== currentMember.teamId;
+            if (hideFromPeer) return null;
 
             return (
               <div
@@ -370,7 +376,7 @@ export function Assignments() {
                     {a.active ? "ativa" : "pausada"}
                   </p>
                 </div>
-                {isManager && (
+                {canManageOrg && (
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"

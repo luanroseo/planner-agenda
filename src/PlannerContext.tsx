@@ -18,6 +18,7 @@ import {
   listInstancesForMemberDay,
   listOverdueForManagerTeam,
 } from "./lib/planner";
+import { useAuth } from "./auth/AuthContext";
 import { isSupabaseConfigured } from "./lib/supabase-client";
 import {
   loadPlannerFromSupabase,
@@ -37,7 +38,7 @@ type AssignmentUpdate = Partial<Omit<Assignment, "id" | "createdAt">>;
 
 type TeamUpdate = Partial<Pick<Team, "name" | "description">>;
 
-type MemberUpdate = Partial<Pick<Member, "name" | "role" | "teamId">>;
+type MemberUpdate = Partial<Pick<Member, "name" | "role" | "teamId" | "userId">>;
 
 type PlannerContextValue = {
   state: PlannerState;
@@ -58,6 +59,7 @@ type PlannerContextValue = {
     teamId: string,
     name: string,
     role: Member["role"],
+    userId?: string | null,
   ) => void;
   updateMember: (id: string, patch: MemberUpdate) => void;
   deleteMember: (id: string) => void;
@@ -79,6 +81,8 @@ function persistSessionOnly(next: PlannerState) {
 
 export function PlannerProvider({ children }: { children: React.ReactNode }) {
   const useRemote = isSupabaseConfigured();
+  const { isMaster, user } = useAuth();
+  const authUserId = user?.id ?? null;
   const [state, setState] = useState<PlannerState | null>(null);
   const [bootstrapping, setBootstrapping] = useState(true);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -91,7 +95,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         if (useRemote) {
-          const s = await loadPlannerFromSupabase();
+          const s = await loadPlannerFromSupabase(isMaster, authUserId);
           if (!cancelled) {
             setState(s);
             setSyncError(null);
@@ -113,7 +117,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [useRemote]);
+  }, [useRemote, isMaster, authUserId]);
 
   useEffect(() => {
     const t = window.setInterval(() => setTick((x) => x + 1), 1000);
@@ -123,7 +127,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     if (useRemote) {
       try {
-        const next = await loadPlannerFromSupabase();
+        const next = await loadPlannerFromSupabase(isMaster, authUserId);
         setState(next);
         setSyncError(null);
       } catch (e) {
@@ -134,7 +138,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
     } else {
       setState(loadState());
     }
-  }, [useRemote]);
+  }, [useRemote, isMaster, authUserId]);
 
   const update = useCallback((fn: (prev: PlannerState) => PlannerState) => {
     setState((prev) => {
@@ -226,8 +230,19 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addMember = useCallback(
-    (teamId: string, name: string, role: Member["role"]) => {
-      const member: Member = { id: uid(), teamId, name, role };
+    (
+      teamId: string,
+      name: string,
+      role: Member["role"],
+      userId?: string | null,
+    ) => {
+      const member: Member = {
+        id: uid(),
+        teamId,
+        name,
+        role,
+        userId: userId ?? undefined,
+      };
       setState((prev) => {
         if (!prev) return prev;
         const next = { ...prev, members: [...prev.members, member] };

@@ -1,7 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useAuth } from "../auth/AuthContext";
 import { usePlanner } from "../PlannerContext";
+import type { UserProfile } from "../lib/profile";
+import { fetchProfiles } from "../lib/supabase-planner";
+import { isSupabaseConfigured } from "../lib/supabase-client";
 
 export function Teams() {
+  const useRemote = isSupabaseConfigured();
+  const { isMaster } = useAuth();
+  const canManageOrg = !useRemote || isMaster;
+
   const {
     state,
     addTeam,
@@ -10,13 +18,16 @@ export function Teams() {
     addMember,
     updateMember,
     deleteMember,
-    currentMember,
   } = usePlanner();
+
+  const [profiles, setProfiles] = useState<UserProfile[]>([]);
+
   const [teamName, setTeamName] = useState("");
   const [teamDesc, setTeamDesc] = useState("");
   const [memberName, setMemberName] = useState("");
   const [memberRole, setMemberRole] = useState<"manager" | "member">("member");
   const [teamForMember, setTeamForMember] = useState("");
+  const [linkUserId, setLinkUserId] = useState("");
 
   const [editingTeam, setEditingTeam] = useState<{
     id: string;
@@ -29,15 +40,40 @@ export function Teams() {
     name: string;
     role: "manager" | "member";
     teamId: string;
+    userId: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!useRemote || !canManageOrg) return;
+    let cancelled = false;
+    fetchProfiles()
+      .then((rows) => {
+        if (!cancelled) setProfiles(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setProfiles([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [useRemote, canManageOrg, state.members.length]);
+
+  if (!canManageOrg) {
+    return (
+      <div className="rounded-2xl border border-amber-400/30 bg-amber-950/30 px-6 py-8 text-center text-sm text-amber-100/90">
+        Somente o <strong>master</strong> da organização acessa esta página para
+        criar equipes e membros. Peça ao administrador se precisar de alterações.
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-10">
       <div>
         <h2 className="text-2xl font-bold text-white">Equipes</h2>
         <p className="mt-1 max-w-2xl text-sm text-teal-100/80">
-          Cada equipe tem membros e gestores. Atribuições são por equipe — outras
-          áreas podem usar o mesmo app com conjuntos diferentes de tarefas.
+          Cadastre equipes e pessoas. Vincule cada membro a um usuário que já
+          tenha conta (e-mail cadastrado) para ele ver tarefas e dar check.
         </p>
       </div>
 
@@ -59,27 +95,19 @@ export function Teams() {
               placeholder="Nome (ex.: Suporte N2)"
               value={teamName}
               onChange={(e) => setTeamName(e.target.value)}
-              disabled={!currentMember}
             />
             <input
               className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-sm text-white outline-none focus:ring-2 focus:ring-teal-500"
               placeholder="Descrição opcional"
               value={teamDesc}
               onChange={(e) => setTeamDesc(e.target.value)}
-              disabled={!currentMember}
             />
             <button
               type="submit"
-              disabled={!currentMember}
-              className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-500 disabled:opacity-40"
+              className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-500"
             >
               Adicionar equipe
             </button>
-            {!currentMember && (
-              <p className="text-xs text-amber-200/80">
-                Selecione um perfil no topo para cadastrar equipes.
-              </p>
-            )}
           </form>
         </section>
 
@@ -90,8 +118,14 @@ export function Teams() {
             onSubmit={(e) => {
               e.preventDefault();
               if (!memberName.trim() || !teamForMember) return;
-              addMember(teamForMember, memberName.trim(), memberRole);
+              addMember(
+                teamForMember,
+                memberName.trim(),
+                memberRole,
+                linkUserId || null,
+              );
               setMemberName("");
+              setLinkUserId("");
             }}
           >
             <select
@@ -113,6 +147,26 @@ export function Teams() {
               value={memberName}
               onChange={(e) => setMemberName(e.target.value)}
             />
+            {useRemote && profiles.length > 0 && (
+              <div>
+                <label className="text-xs text-teal-200/80">
+                  Vincular a usuário (login)
+                </label>
+                <select
+                  className="mt-1 w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-sm text-white outline-none focus:ring-2 focus:ring-teal-500"
+                  value={linkUserId}
+                  onChange={(e) => setLinkUserId(e.target.value)}
+                >
+                  <option value="">Nenhum (só cadastro interno)</option>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.display_name}
+                      {p.email ? ` — ${p.email}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <select
               className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-sm text-white outline-none focus:ring-2 focus:ring-teal-500"
               value={memberRole}
@@ -121,7 +175,7 @@ export function Teams() {
               }
             >
               <option value="member">Membro de equipe</option>
-              <option value="manager">Gestor (master da equipe)</option>
+              <option value="manager">Gestor da equipe (alertas de atraso)</option>
             </select>
             <button
               type="submit"
@@ -279,6 +333,26 @@ export function Teams() {
                             <option value="member">membro</option>
                             <option value="manager">gestor</option>
                           </select>
+                          {useRemote && profiles.length > 0 && (
+                            <select
+                              className="rounded-lg border border-white/15 bg-black/40 px-2 py-1.5 text-sm text-white outline-none focus:ring-2 focus:ring-teal-500"
+                              value={editingMember.userId}
+                              onChange={(e) =>
+                                setEditingMember({
+                                  ...editingMember,
+                                  userId: e.target.value,
+                                })
+                              }
+                            >
+                              <option value="">Sem login vinculado</option>
+                              {profiles.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.display_name}
+                                  {p.email ? ` — ${p.email}` : ""}
+                                </option>
+                              ))}
+                            </select>
+                          )}
                         </div>
                         <div className="mt-2 flex flex-wrap gap-2">
                           <button
@@ -290,6 +364,7 @@ export function Teams() {
                                 name,
                                 role: editingMember.role,
                                 teamId: editingMember.teamId,
+                                userId: editingMember.userId || null,
                               });
                               setEditingMember(null);
                             }}
@@ -315,6 +390,7 @@ export function Teams() {
                           {m.name}{" "}
                           <span className="text-teal-300/80">
                             ({m.role === "manager" ? "gestor" : "membro"})
+                            {m.userId && useRemote ? " · com login" : ""}
                           </span>
                         </span>
                         <div className="flex gap-2">
@@ -326,6 +402,7 @@ export function Teams() {
                                 name: m.name,
                                 role: m.role,
                                 teamId: m.teamId,
+                                userId: m.userId ?? "",
                               })
                             }
                             className="rounded-lg border border-white/20 px-2 py-0.5 text-xs text-white hover:bg-white/10"

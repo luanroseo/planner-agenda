@@ -1,3 +1,4 @@
+import type { UserProfile } from "./profile";
 import type { Assignment, Completion, Member, PlannerState, Team } from "./types";
 import {
   buildSeedState,
@@ -17,6 +18,7 @@ type MemberRow = {
   team_id: string;
   name: string;
   role: "manager" | "member";
+  user_id: string | null;
 };
 
 type AssignmentRow = {
@@ -56,6 +58,7 @@ function mapMember(r: MemberRow): Member {
     teamId: r.team_id,
     name: r.name,
     role: r.role,
+    userId: r.user_id ?? undefined,
   };
 }
 
@@ -114,7 +117,7 @@ export async function fetchDomainFromSupabase(): Promise<DomainState> {
  * Seed de exemplo só na primeira vez (banco realmente vazio).
  * Depois grava uma linha em planner_meta para nunca reaplicar ao apagar tudo ou dar F5.
  */
-async function ensureInitialSeedOnce(): Promise<void> {
+async function ensureInitialSeedOnce(isMaster: boolean): Promise<void> {
   const sb = getSupabase();
   const { data: meta, error: metaErr } = await sb
     .from("planner_meta")
@@ -137,31 +140,58 @@ async function ensureInitialSeedOnce(): Promise<void> {
     return;
   }
 
+  if (!isMaster) return;
+
   const seed = buildSeedState();
   await pushSeedToSupabase(seed);
   const { error: insMetaErr } = await sb.from("planner_meta").insert({ id: 1 });
   if (insMetaErr) throw insMetaErr;
 }
 
-export async function loadPlannerFromSupabase(): Promise<PlannerState> {
-  await ensureInitialSeedOnce();
+export async function loadPlannerFromSupabase(
+  isMaster: boolean,
+  authUserId: string | null,
+): Promise<PlannerState> {
+  await ensureInitialSeedOnce(isMaster);
   const domain = await fetchDomainFromSupabase();
   let currentMemberId = loadSessionMemberId();
-  if (
-    currentMemberId &&
-    !domain.members.some((m) => m.id === currentMemberId)
-  ) {
-    currentMemberId =
-      domain.members.find((m) => m.role === "manager")?.id ?? null;
+
+  const allowedIds = isMaster
+    ? domain.members.map((m) => m.id)
+    : domain.members
+        .filter((m) => m.userId === authUserId)
+        .map((m) => m.id);
+
+  if (currentMemberId && !allowedIds.includes(currentMemberId)) {
+    currentMemberId = null;
   }
   if (!currentMemberId) {
-    currentMemberId =
-      domain.members.find((m) => m.role === "manager")?.id ??
-      domain.members[0]?.id ??
-      null;
+    if (isMaster) {
+      currentMemberId =
+        domain.members.find((m) => m.role === "manager")?.id ??
+        domain.members[0]?.id ??
+        null;
+    } else {
+      currentMemberId = allowedIds[0] ?? null;
+    }
   }
   saveSessionMemberId(currentMemberId);
   return { ...domain, currentMemberId };
+}
+
+export async function fetchProfiles(): Promise<UserProfile[]> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from("profiles")
+    .select("id, email, display_name, role")
+    .order("display_name");
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    id: row.id as string,
+    email: (row.email as string | null) ?? null,
+    display_name: row.display_name as string,
+    role: row.role as UserProfile["role"],
+  }));
 }
 
 async function pushSeedToSupabase(seed: PlannerState): Promise<void> {
@@ -179,6 +209,7 @@ async function pushSeedToSupabase(seed: PlannerState): Promise<void> {
     team_id: m.teamId,
     name: m.name,
     role: m.role,
+    user_id: m.userId ?? null,
   }));
   const { error: e2 } = await sb.from("members").insert(membersIns);
   if (e2) throw e2;
@@ -240,19 +271,21 @@ export async function remoteInsertMember(m: Member): Promise<void> {
     team_id: m.teamId,
     name: m.name,
     role: m.role,
+    user_id: m.userId ?? null,
   });
   if (error) throw error;
 }
 
 export async function remoteUpdateMember(
   id: string,
-  patch: Partial<Pick<Member, "name" | "role" | "teamId">>,
+  patch: Partial<Pick<Member, "name" | "role" | "teamId" | "userId">>,
 ): Promise<void> {
   const sb = getSupabase();
   const row: Record<string, unknown> = {};
   if (patch.name !== undefined) row.name = patch.name;
   if (patch.role !== undefined) row.role = patch.role;
   if (patch.teamId !== undefined) row.team_id = patch.teamId;
+  if (patch.userId !== undefined) row.user_id = patch.userId ?? null;
   const { error } = await sb.from("members").update(row).eq("id", id);
   if (error) throw error;
 }

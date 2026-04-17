@@ -11,6 +11,8 @@ export interface Member {
   teamId: string;
   name: string;
   role: "manager" | "member";
+  /** Conta Supabase vinculada (login). Só o master cadastra na UI. */
+  userId?: string | null;
 }
 
 export interface Assignment {
